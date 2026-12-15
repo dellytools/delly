@@ -416,7 +416,7 @@ namespace torali
 		// Get or store the mapping quality for the partner
 		if (_firstPairObs(rec, lastAlignedPosReads)) {
 		  // First read
-		  lastAlignedPosReads.insert(seed);
+		  if ((rec->core.tid == rec->core.mtid) && (rec->core.pos == rec->core.mpos)) lastAlignedPosReads.insert(seed);
 		  std::size_t hv = hash_pair(rec);
 		  if (_translocation(svt)) matetra[hv]= std::make_pair((uint8_t) rec->core.qual, alignmentLength(rec));
 		  else mateMap[hv]= std::make_pair((uint8_t) rec->core.qual, alignmentLength(rec));

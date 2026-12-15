@@ -605,7 +605,7 @@ namespace torali {
 
 	  if (_firstPairObs(rec, lastAlignedPosReads)) {
 	    // First read
-	    lastAlignedPosReads.insert(hash_string(bam_get_qname(rec)));
+	    if ((rec->core.tid == rec->core.mtid) && (rec->core.pos == rec->core.mpos)) lastAlignedPosReads.insert(hash_string(bam_get_qname(rec)));
 	    std::size_t hv = hash_pair(rec);
 	    if (rec->core.tid == rec->core.mtid) clip[hv] = std::make_pair(hasSoftClip, rec->core.qual);
 	    else cliptra[hv] = std::make_pair(hasSoftClip, rec->core.qual);
@@ -726,6 +726,37 @@ namespace torali {
 	hts_itr_destroy(iter);
 	clip.clear();
 	
+	// Block prefix sums of the coverage tracks
+	uint32_t const covBlock = 1024;
+	uint32_t const chrLen = hdr[file_c]->target_len[refIndex];
+	std::vector<uint64_t> preFragment(chrLen / covBlock + 2, 0);
+	std::vector<uint64_t> preBases(chrLen / covBlock + 2, 0);
+	for(uint32_t k = 0; k < chrLen; ++k) {
+	  preFragment[k / covBlock + 1] += covFragment[k];
+	  preBases[k / covBlock + 1] += covBases[k];
+	}
+	for(uint32_t b = 1; b < preFragment.size(); ++b) {
+	  preFragment[b] += preFragment[b - 1];
+	  preBases[b] += preBases[b - 1];
+	}
+	auto rangeSum = [&](bool const useBases, uint32_t const start, uint32_t const endIn) {
+	  TCoverage const& cov = (useBases) ? covBases : covFragment;
+	  std::vector<uint64_t> const& pre = (useBases) ? preBases : preFragment;
+	  uint32_t const end = std::min(endIn, chrLen);
+	  uint64_t sum = 0;
+	  if (start >= end) return (int32_t) sum;
+	  uint32_t const bs = (start + covBlock - 1) / covBlock;
+	  uint32_t const be = end / covBlock;
+	  if (bs >= be) {
+	    for(uint32_t k = start; k < end; ++k) sum += cov[k];
+	  } else {
+	    for(uint32_t k = start; k < bs * covBlock; ++k) sum += cov[k];
+	    sum += pre[be] - pre[bs];
+	    for(uint32_t k = be * covBlock; k < end; ++k) sum += cov[k];
+	  }
+	  return (int32_t) sum;
+	};
+
 	// Assign fragment and base counts to SVs
 	for(uint32_t i = 0; i < svs.size(); ++i) {
 	  if (svs[i].chr == refIndex) {
@@ -743,10 +774,7 @@ namespace torali {
 	    int32_t lstart = std::max(svs[i].svStart - halfSize, 0);
 	    int32_t lend = svs[i].svStart;
 	    int32_t covbase = 0;
-	    for(uint32_t k = lstart; ((k < (uint32_t) lend) && (k < hdr[0]->target_len[refIndex])); ++k) {
-	      if (smallSV) covbase += covBases[k];
-	      else covbase += covFragment[k];
-	    }
+	    covbase = rangeSum(smallSV, (uint32_t) lstart, (uint32_t) lend);
 	    covCount[file_c][svs[i].id].leftRC = covbase;
 
 	    // Actual SV
@@ -757,10 +785,7 @@ namespace torali {
 	      mstart = std::max(svs[i].svStart - halfSize, 0);
 	      mend = std::min(svs[i].svStart + halfSize, (int32_t) hdr[0]->target_len[refIndex]);
 	    }
-	    for(uint32_t k = mstart; ((k < (uint32_t) mend) && (k < hdr[0]->target_len[refIndex])); ++k) {
-	      if (smallSV) covbase += covBases[k];
-	      else covbase += covFragment[k];
-	    }
+	    covbase = rangeSum(smallSV, (uint32_t) mstart, (uint32_t) mend);
 	    covCount[file_c][svs[i].id].rc = covbase;
 
 	    // Right region
@@ -771,10 +796,7 @@ namespace torali {
 	      rstart = svs[i].svStart;
 	      rend = std::min(svs[i].svStart + halfSize, (int32_t) hdr[0]->target_len[refIndex]);
 	    }
-	    for(uint32_t k = rstart; ((k < (uint32_t) rend) && (k < hdr[0]->target_len[refIndex])); ++k) {
-	      if (smallSV) covbase += covBases[k];
-	      else covbase += covFragment[k];
-	    }
+	    covbase = rangeSum(smallSV, (uint32_t) rstart, (uint32_t) rend);
 	    covCount[file_c][svs[i].id].rightRC = covbase;
 	  }
 	}

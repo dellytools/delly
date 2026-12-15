@@ -162,7 +162,7 @@ namespace torali
     auto truncSd = [](double const sigma) {
       double const a = 0.5 / sigma;
       double const Z = std::erf(a / std::sqrt(2.0));
-      double const phi = std::exp(-0.5 * a * a) / std::sqrt(2.0 * M_PI);
+      double const phi = std::exp(-0.5 * a * a) / std::sqrt(2.0 * std::acos(-1.0));
       return sigma * std::sqrt(std::max(1e-12, 1.0 - 2.0 * a * phi / Z));
     };
     double lo = 0.01;
