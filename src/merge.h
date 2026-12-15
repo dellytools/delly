@@ -1661,6 +1661,7 @@ namespace torali
     bcf_hdr_append(hdr_out, "##INFO=<ID=SRR,Number=1,Type=Integer,Description=\"Split-read support at the right breakpoint\">");
     bcf_hdr_append(hdr_out, "##INFO=<ID=SUPPLOSS,Number=1,Type=Integer,Description=\"Number of samples supporting a loss\">");
     bcf_hdr_append(hdr_out, "##INFO=<ID=SUPPGAIN,Number=1,Type=Integer,Description=\"Number of samples supporting a gain\">");
+    bcf_hdr_append(hdr_out, "##INFO=<ID=SVCAND,Number=0,Type=Flag,Description=\"CN candidate derived from SV\">");
     bcf_hdr_append(hdr_out, "##INFO=<ID=IMPRECISE,Number=0,Type=Flag,Description=\"Imprecise copy-number variant\">");
     bcf_hdr_append(hdr_out, "##INFO=<ID=PRECISE,Number=0,Type=Flag,Description=\"Precise copy-number variant\">");
     bcf_hdr_append(hdr_out, "##INFO=<ID=SVTYPE,Number=1,Type=String,Description=\"Type of structural variant\">");
@@ -1763,6 +1764,7 @@ namespace torali
 	    int32_t srlval = 0;
 	    int32_t srrval = 0;
 	    float uniqval = -1;
+	    bool svcand = false;
 	    for(; (iter != iSelected[tid].end()) && (iter->start == svStart); ++iter) {
 	      if ((iter->start == svStart) && (iter->end == svEnd) && (iter->score == score)) {
 		// Duplicate?
@@ -1773,6 +1775,7 @@ namespace torali
 		  srlval = iter->srl;
 		  srrval = iter->srr;
 		  uniqval = iter->uniq;
+		  svcand = iter->svcand;
 		  gis[tid].insert(std::make_pair(svStart, svEnd));
 		}
 		break;
@@ -1823,6 +1826,7 @@ namespace torali
 	      bcf_update_info_int32(hdr_out, rout, "SRR", &srrval, 1);
 	      bcf_update_info_int32(hdr_out, rout, "SUPPLOSS", &suppLoss, 1);
 	      bcf_update_info_int32(hdr_out, rout, "SUPPGAIN", &suppGain, 1);
+	      if (svcand) bcf_update_info_flag(hdr_out, rout, "SVCAND", NULL, 1);
 
 	      // Write record
 	      bcf_write1(fp, hdr_out, rout);
@@ -1867,14 +1871,14 @@ namespace torali
     uint32_t start;
     uint32_t end;
     int32_t score;
-    int32_t cn;
     int32_t srl;
     int32_t srr;
     float uniq;
     int32_t suppLoss;
     int32_t suppGain;
+    bool svcand;
 
-    IntervalScore(uint32_t s, uint32_t e, int32_t c) : start(s), end(e), score(c), cn(2), srl(0), srr(0), uniq(-1), suppLoss(0), suppGain(0) {}
+    IntervalScore(uint32_t s, uint32_t e, int32_t c) : start(s), end(e), score(c), srl(0), srr(0), uniq(-1), suppLoss(0), suppGain(0), svcand(false) {}
 
     bool precise() const {
       return ((srl > 0) && (srr > 0));
@@ -1906,6 +1910,8 @@ namespace torali
       int32_t* cn = NULL;
       int32_t nwin = 0;
       int32_t* win = NULL;
+      int32_t nsupp = 0;
+      int32_t* supp = NULL;
       while (bcf_read(ifile, hdr, rec) == 0) {
 	bcf_unpack(rec, BCF_UN_ALL);
 	bool pass = true;
@@ -1920,17 +1926,31 @@ namespace torali
 	uint32_t svEnd = rec->pos + 2;
 	if (bcf_get_info_int32(hdr, rec, "END", &svend, &nsvend) > 0) svEnd = *svend;
 	if ((svEnd - svStart < c.minsize) || (svEnd - svStart > c.maxsize)) continue;
-	if (bcf_get_info_int32(hdr, rec, "WINDOW", &win, &nwin) > 0) {
+	bool const svcand = (bcf_get_info_flag(hdr, rec, "SVCAND", 0, 0) > 0);
+	if ((!svcand) && (bcf_get_info_int32(hdr, rec, "WINDOW", &win, &nwin) > 0)) {
 	  if (*win > 0) winvals.push_back(*win);
 	}
 	bool precise = false;
 	if (bcf_get_info_flag(hdr, rec, "PRECISE", 0, 0) > 0) precise=true;
 	if ((c.filterForPrecise) && (!precise)) continue;
 	IntervalScore ivs(svStart, svEnd, rec->qual);
-	if (bcf_get_format_int32(hdr, rec, "CN", &cn, &ncn) > 0) ivs.cn = cn[0];
+	if (bcf_get_format_int32(hdr, rec, "CN", &cn, &ncn) > 0) {
+	  bool const isX = ((chrName == "chrX") || (chrName == "X"));
+	  bool const isY = ((chrName == "chrY") || (chrName == "Y"));
+	  if (isY) {
+	    if (cn[0] == 0) ivs.suppLoss = 1;
+	    else ivs.suppGain = 1;
+	  }
+	  else if (cn[0] < 2) ivs.suppLoss = 1;
+	  else if ((cn[0] > 2) || ((isX) && (cn[0] == 2))) ivs.suppGain = 1;
+	} else {
+	  if (bcf_get_info_int32(hdr, rec, "SUPPLOSS", &supp, &nsupp) > 0) ivs.suppLoss = *supp;
+	  if (bcf_get_info_int32(hdr, rec, "SUPPGAIN", &supp, &nsupp) > 0) ivs.suppGain = *supp;
+	}
 	if (bcf_get_info_int32(hdr, rec, "SRL", &srl, &nsrl) > 0) ivs.srl = *srl;
 	if (bcf_get_info_int32(hdr, rec, "SRR", &srr, &nsrr) > 0) ivs.srr = *srr;
 	if (bcf_get_info_float(hdr, rec, "UNIQ", &uniq, &nuniq) > 0) ivs.uniq = *uniq;
+	ivs.svcand = svcand;
 	iScore[tid].push_back(ivs);
       }
       if (svend != NULL) free(svend);
@@ -1940,11 +1960,12 @@ namespace torali
       if (uniq != NULL) free(uniq);
       if (cn != NULL) free(cn);
       if (win != NULL) free(win);
+      if (supp != NULL) free(supp);
       bcf_hdr_destroy(hdr);
       bcf_close(ifile);
       bcf_destroy(rec);
     }
-    // Drop small CNVs based on auto-window
+    // Drop small read-depth CNVs
     if ((c.cnvMinWindows > 0) && (!winvals.empty())) {
       std::sort(winvals.begin(), winvals.end());
       int32_t medWin = winvals[winvals.size() / 2];
@@ -1952,7 +1973,7 @@ namespace torali
       for(unsigned int tid = 0; tid < iScore.size(); ++tid) {
 	typename TGenomeIntervals::value_type kept;
 	for(typename TGenomeIntervals::value_type::const_iterator it = iScore[tid].begin(); it != iScore[tid].end(); ++it) {
-	  if ((int32_t) (it->end - it->start) >= minCnvSize) kept.push_back(*it);
+	  if ((it->svcand) || ((int32_t) (it->end - it->start) >= minCnvSize)) kept.push_back(*it);
 	}
 	iScore[tid].swap(kept);
       }
@@ -1977,6 +1998,7 @@ namespace torali
 	float bestUniq = -1;
 	int32_t bestSrl = 0;
 	int32_t bestSrr = 0;
+	bool anySvcand = false;
 	int32_t cnvWin = std::max((int32_t) c.bpoffset, (int32_t) (c.normFrac * (lead.end - lead.start)));
 	for(std::size_t j = i; j < n; ++j) {
 	  if (used[j]) continue;
@@ -1988,17 +2010,18 @@ namespace torali
 	    if ((endOff >= cnvWin) || (recOverlap(lead.start, lead.end, cur.start, cur.end) < c.recoverlap)) continue;
 	  }
 	  used[j] = true;
-	  if (cur.cn < 2) {
-	    ++suppLoss;
+	  if (cur.suppLoss > 0) {
+	    suppLoss += cur.suppLoss;
 	    if (cur.precise()) preciseLoss = true;
 	  }
-	  else if (cur.cn > 2) {
-	    ++suppGain;
+	  if (cur.suppGain > 0) {
+	    suppGain += cur.suppGain;
 	    if (cur.precise()) preciseGain = true;
 	  }
 	  if (cur.uniq > bestUniq) bestUniq = cur.uniq;
 	  if (cur.srl > bestSrl) bestSrl = cur.srl;
 	  if (cur.srr > bestSrr) bestSrr = cur.srr;
+	  if (cur.svcand) anySvcand = true;
 	  if (cur.score > (*iG)[repIdx].score) repIdx = j;
 	}
 	IntervalScore const& rep = (*iG)[repIdx];
@@ -2012,6 +2035,7 @@ namespace torali
 	  keep.srl = bestSrl;
 	  keep.srr = bestSrr;
 	  keep.uniq = bestUniq;
+	  keep.svcand = anySvcand;
 	  iSelected[seqId].push_back(keep);
 	}
       }
@@ -2439,7 +2463,7 @@ namespace torali
       ("vaf,a", boost::program_options::value<float>(&c.vaf)->default_value(0.15), "min. fractional ALT support")
       ("coverage,v", boost::program_options::value<uint32_t>(&c.coverage)->default_value(5), "min. coverage")
       ("minsize,m", boost::program_options::value<uint32_t>(&c.minsize)->default_value(0), "min. SV size")
-      ("maxsize,n", boost::program_options::value<uint32_t>(&c.maxsize)->default_value(1000000), "max. SV size")
+      ("maxsize,n", boost::program_options::value<uint32_t>(&c.maxsize)->default_value(1000000), "max. SV/CNV size")
       ("long-reads,l", boost::program_options::bool_switch(&c.longread), "long-read merge mode")
       ("cnvmode,e", "Merge delly CNV files")
       ("precise,c", "Filter sites for PRECISE")

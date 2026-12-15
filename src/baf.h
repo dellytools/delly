@@ -36,9 +36,10 @@ namespace torali
   struct BinBaf {
     uint32_t nsites;
     uint32_t nhet;
+    uint32_t nhetc;
     double baf;
 
-    BinBaf() : nsites(0), nhet(0), baf(-1) {}
+    BinBaf() : nsites(0), nhet(0), nhetc(0), baf(-1) {}
   };
 
   // Common SNV sites
@@ -146,6 +147,16 @@ namespace torali
     }
   }
 
+  // Confident het sites
+  inline bool
+  _confidentHet(AlleleCount const& ac) {
+    double const minFrac = 0.25;
+    uint32_t const minCount = 4;
+    uint32_t const mn = std::min(ac.ref, ac.alt);
+    uint32_t const d = (uint32_t) ac.ref + (uint32_t) ac.alt;
+    return ((d > 0) && (mn >= minCount) && ((double) mn / (double) d > minFrac));
+  }
+
   // Keep the covered sites
   inline void
   coveredSites(std::vector<SnvSite> const& sites, uint32_t const minDepth, std::vector<AlleleCount>& cov) {
@@ -175,8 +186,9 @@ namespace torali
     std::vector<double> lgHomB;
     std::vector<double> lgHomS;
     double lgHomC;
+    bool calibrated;
 
-    BafModel(double const mf) : maxDepth(500), minFrac(mf), outlier(0.05), floorBaf(0.02), err(0.001), hetPrior(0.1), rhoHet(0.02), rhoHom(0.02), lgHomC(0) {
+    BafModel(double const mf) : maxDepth(500), minFrac(mf), outlier(0.05), floorBaf(0.02), err(0.001), hetPrior(0.1), rhoHet(0.02), rhoHom(0.02), lgHomC(0), calibrated(false) {
       for(double b = mf; b <= 0.5 + 1e-9; b += 0.005) grid.push_back(b);
       lgFac.resize(maxDepth + 1);
       for(uint32_t i = 0; i <= maxDepth; ++i) lgFac[i] = std::lgamma((double) i + 1.0);
@@ -254,6 +266,7 @@ namespace torali
     double const log2 = std::log(2.0);
     uint32_t i = 0;
     for(std::vector<AlleleCount>::const_iterator it = itS; it != itE; ++it, ++i) {
+      if (_confidentHet(*it)) ++bb.nhetc;
       bm.counts(it->ref, it->alt, a[i], d[i]);
       lhom[i] = _logSumExp(bm.lhom(a[i], d[i]), bm.lhom(d[i] - a[i], d[i])) - log2;
       lout[i] = -std::log((double) d[i] + 1.0) - bm.lchoose(a[i], d[i]);
@@ -304,11 +317,14 @@ namespace torali
   inline void
   calibrateBafModel(std::vector< std::vector<AlleleCount> > const& snv, std::vector<BafRegion> const& regions, uint32_t const minHet, BafModel& bm) {
     // Error rate and het. fraction from clean hom and het sites
+    std::vector<bool> useChr(snv.size(), false);
+    for(uint32_t i = 0; i < regions.size(); ++i) useChr[regions[i].refIndex] = true;
     double minor = 0;
     double depth = 0;
     uint64_t nhet = 0;
     uint64_t nsites = 0;
     for(uint32_t ri = 0; ri < snv.size(); ++ri) {
+      if (!useChr[ri]) continue;
       for(uint32_t i = 0; i < snv[ri].size(); ++i) {
 	double const d = (double) snv[ri][i].ref + (double) snv[ri][i].alt;
 	double const f = (double) snv[ri][i].alt / d;

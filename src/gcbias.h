@@ -230,7 +230,27 @@ namespace torali
 
     faidx_t* faiRef = fai_load(c.genome.string().c_str());
     for (int refIndex = 0; refIndex < hdr->n_targets; ++refIndex) {
-      if (scanCounts[refIndex].empty()) continue;
+      if (scanCounts[refIndex].empty()) {
+	// Chromosomes without scan windows (chrX) still get allele counts for the sex and allelic QC
+	std::string const tname(hdr->target_name[refIndex]);
+	if ((hasSites) && ((tname == "chrX") || (tname == "X"))) {
+	  std::vector<SnvSite> sites;
+	  loadSnvSites(sf, tname, sites);
+	  if (!sites.empty()) {
+	    hts_itr_t* iter = sam_itr_queryi(idx, refIndex, 0, hdr->target_len[refIndex]);
+	    bam1_t* rec = bam_init1();
+	    while (sam_itr_next(samfile, iter, rec) >= 0) {
+	      if (rec->core.flag & (BAM_FSECONDARY | BAM_FQCFAIL | BAM_FDUP | BAM_FSUPPLEMENTARY | BAM_FUNMAP)) continue;
+	      if ((rec->core.flag & BAM_FPAIRED) && ((rec->core.flag & BAM_FMUNMAP) || (rec->core.tid != rec->core.mtid))) continue;
+	      if ((rec->core.qual >= c.minQual) && (rec->core.qual >= c.mapqUniq)) addAlleleCounts(rec, sites, c.minBaseQual);
+	    }
+	    bam_destroy1(rec);
+	    hts_itr_destroy(iter);
+	    coveredSites(sites, c.minSnvDepth, snv[refIndex]);
+	  }
+	}
+	continue;
+      }
 
       // Bin map
       std::vector<uint16_t> binMap;
