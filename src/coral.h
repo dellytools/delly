@@ -522,6 +522,9 @@ namespace torali
 	else segs.push_back(cnvs[i]);
       }
       mergeAdjacentSameCN(segs, c.cnMergeTol, c.cnMergeCN);
+      if (c.hasSnvSites) {
+	for(uint32_t i = 0; i < segs.size(); ++i) if (segs[i].nsites >= 0) _integerCN(c, segs[i]);
+      }
       for(uint32_t i = 0; i < svc.size(); ++i) {
 	double covered = 0;
 	for(uint32_t k = 0; k < segs.size(); ++k) {

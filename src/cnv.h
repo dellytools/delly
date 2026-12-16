@@ -533,6 +533,8 @@ namespace torali
   inline int32_t
   _jointCN(TConfig const& c, CNV const& cnv) {
     if (cnv.cn < 0) return -1;
+    int32_t const rd = boost::math::iround(cnv.cn);
+    if (rd >= (int32_t) MAX_CN) return rd;
     float gl[MAX_CN];
     int32_t gq[1];
     _computeCNLsBaf(c, cnv, gl, gq, _refCN(c, cnv.chr, _cnvMid(cnv)));
@@ -541,13 +543,22 @@ namespace torali
     return best;
   }
 
+  // Integer (allele-specific) CN
+  template<typename TConfig>
+  inline void
+  _integerCN(TConfig const& c, CNV& cnv) {
+    uint32_t const minSites = 30;
+    double const lohFrac = 0.25;
+    if ((c.bafTypicalHet >= 0.5) && (cnv.nsites >= (int32_t) minSites) && ((double) cnv.nhet / (double) cnv.nsites < lohFrac * c.bafTypicalHet)) cnv.baf = 0;
+    cnv.cnint = (cnv.baf >= 0) ? _jointCN(c, cnv) : -1;
+    _alleleCN(c, cnv.chr, _cnvMid(cnv), (cnv.cnint >= 0) ? (double) cnv.cnint : cnv.cn, cnv.baf, cnv.cnmajor, cnv.cnminor);
+  }
+
   // BAF annotation
   template<typename TConfig>
   inline void
   annotateBaf(TConfig const& c, std::vector<AlleleCount> const& snvChr, BafModel const& bm, int32_t const refIndex, std::vector<CNV>& cnvs) {
     uint32_t const minHet = 20;
-    uint32_t const minSites = 30;
-    double const lohFrac = 0.25;
     for(uint32_t n = 0; n < cnvs.size(); ++n) {
       if (cnvs[n].chr != refIndex) continue;
       double ll = 0;
@@ -556,9 +567,7 @@ namespace torali
       cnvs[n].nhet = (int32_t) bb.nhet;
       cnvs[n].nhetc = (int32_t) bb.nhetc;
       cnvs[n].baf = bb.baf;
-      if ((c.bafTypicalHet >= 0.5) && (bb.nsites >= minSites) && ((double) bb.nhet / (double) bb.nsites < lohFrac * c.bafTypicalHet)) cnvs[n].baf = 0;
-      cnvs[n].cnint = (cnvs[n].baf >= 0) ? _jointCN(c, cnvs[n]) : -1;
-      _alleleCN(c, refIndex, _cnvMid(cnvs[n]), (cnvs[n].cnint >= 0) ? (double) cnvs[n].cnint : cnvs[n].cn, cnvs[n].baf, cnvs[n].cnmajor, cnvs[n].cnminor);
+      _integerCN(c, cnvs[n]);
     }
   }
 
@@ -1167,6 +1176,7 @@ namespace torali
 	cnvRec.srright = sv.support;
 	cnvRec.window = sv.end - sv.start;
 	cnvRec.svcand = true;
+	cnvRec.svextra = true;
 	cnvs.push_back(cnvRec);
       }
     }
@@ -1296,6 +1306,7 @@ namespace torali
 	CNV cnv;
 	std::string chrName = bcf_hdr_id2name(hdr, rec->rid);
 	int32_t tid = bam_name2id(hd, chrName.c_str());
+	if (tid < 0) continue;
 	cnv.chr = tid;
 	cnv.start = rec->pos;
 	cnv.qval = rec->qual;
@@ -1332,6 +1343,7 @@ namespace torali
 	if (bcf_get_info_int32(hdr, rec, "WINDOW", &win, &nwin) > 0) cnv.window = *win;
 	else cnv.window = -1;
 	cnv.svcand = (bcf_get_info_flag(hdr, rec, "SVCAND", 0, 0) > 0);
+	cnv.svextra = cnv.svcand;
 	if (bcf_get_info_int32(hdr, rec, "SUPPLOSS", &srl, &nsrl) > 0) cnv.suppLoss = *srl;
 	if (bcf_get_info_int32(hdr, rec, "SUPPGAIN", &srl, &nsrl) > 0) cnv.suppGain = *srl;
 
@@ -1454,7 +1466,7 @@ namespace torali
 	int32_t absCN = (cnvs[i].cnint >= 0) ? cnvs[i].cnint : (int32_t) boost::math::round(cnvs[i].cn);
 
 	// Segmentation
-	if ((c.hasSegFile) && (!cnvs[i].svcand)) segOut << bamhd->target_name[cnvs[i].chr] << '\t' << cnvs[i].start << '\t' << cnvs[i].end << "\tSEG" << (i + 1) << '\t' << cnvs[i].cn << '\n';
+	if ((c.hasSegFile) && (!cnvs[i].svextra)) segOut << bamhd->target_name[cnvs[i].chr] << '\t' << cnvs[i].start << '\t' << cnvs[i].end << "\tSEG" << (i + 1) << '\t' << cnvs[i].cn << '\n';
 
 	// Only true CNVs, unless in genotyping mode
 	if ((!c.hasGenoFile) && (!c.somatic) && (absCN == _refCN(c, cnvs[i].chr, _cnvMid(cnvs[i])))) continue;

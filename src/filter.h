@@ -1218,7 +1218,7 @@ namespace torali
 	if (bcf_get_info_float(hdr, rec, "UNIQ", &uqval, &nuq) > 0) uqfrac = uqval[0];
 	if (mpval != NULL) free(mpval);
 	if (uqval != NULL) free(uqval);
-	bool const mapOk = ((mpfrac >= c.cnvmap) && (uqfrac >= c.cnvmap));
+	bool const mapOk = ((mpfrac >= c.cnvmap) && ((uqfrac < 0) || (uqfrac >= c.cnvmap)));
 	if ((pass) && (mapOk) && (svlen >= c.minsize) && (svlen <= c.maxsize)) {
 	  bcf_unpack(rec, BCF_UN_ALL);
 	  bool failsom = _filterSomaticCNV(c, hdr, hdr_out, rec, cnvIdx);
