@@ -55,10 +55,8 @@ namespace torali
     bool hasSampleFile;
     bool softFilter;
     std::string sexArg;
-    SexModel sexModel;
     bool noRefine;
     bool noCollapse;
-    bool cnvSdFit;
     bool longread;
     int32_t minsize;
     int32_t maxsize;
@@ -90,7 +88,6 @@ namespace torali
     float recCnv;
     float pgerm;
     float cn_offset;
-    uint16_t ploidy;
     std::string filter;
     std::set<std::string> tumorSet;
     std::set<std::string> controlSet;
@@ -525,7 +522,7 @@ namespace torali
   // Germline CNV filter
   template<typename TConfig>
   inline bool
-  _filterGermlineCNV(TConfig const& c, bcf_hdr_t* hdr, bcf_hdr_t* hdr_out, bcf1_t* rec, std::vector<int8_t>& dos, int32_t& cnvac, int32_t& cnvncalled, std::string& outSvtype) {
+  _filterGermlineCNV(TConfig const& c, bcf_hdr_t* hdr, bcf_hdr_t* hdr_out, bcf1_t* rec, SexModel const& sm, std::vector<int8_t>& dos, int32_t& cnvac, int32_t& cnvncalled, std::string& outSvtype) {
     int32_t nsmpl = bcf_hdr_nsamples(hdr);
     outSvtype = "CNV";
 
@@ -542,9 +539,6 @@ namespace torali
     bcf_get_format_float(hdr, rec, "RDCN", &rdcn, &nrdcn);
     bcf_get_format_int32(hdr, rec, "GQ", &gqval, &ngqval);
     bcf_get_format_float(hdr, rec, "CNL", &cnl, &ncnl);
-    char** ftin = NULL;
-    int nftin = 0;
-    bcf_get_format_string(hdr, rec, "FT", &ftin, &nftin);
     // CNV span mappability and uniqueness
     float mpfrac = 1;
     float uqfrac = 1;
@@ -570,6 +564,19 @@ namespace torali
     std::vector<bool> validSmpl(nsmpl, false);
     std::vector<bool> confident(nsmpl, false);
     dos.assign(nsmpl, (int8_t) -1);
+    std::vector<int32_t> off(nsmpl, 0);
+    int32_t nploidy = nsmpl;
+    if (!sm.sex.empty()) {
+      int32_t cnvEnd = rec->pos;
+      int32_t* endval = NULL; int32_t nend = 0;
+      if (bcf_get_info_int32(hdr, rec, "END", &endval, &nend) > 0) cnvEnd = endval[0];
+      if (endval != NULL) free(endval);
+      int32_t const cnvMid = (int32_t) (((int64_t) rec->pos + (int64_t) cnvEnd) / 2);
+      for (int32_t i = 0; i < nsmpl; ++i) {
+	off[i] = 2 - (int32_t) _ploidy(sm, sm.sex[i], rec->rid, cnvMid);
+	if (off[i] == 2) --nploidy;
+      }
+    }
     cnvac = 0;
     cnvncalled = 0;
 
@@ -587,22 +594,22 @@ namespace torali
       // CN normalization
       std::vector<double> shiftv;
       for (int32_t i = 0; i < nsmpl; ++i) {
-	if ((std::isfinite(rdcn[i])) && (rdcn[i] != -1)) {
+	if ((std::isfinite(rdcn[i])) && (rdcn[i] != -1) && (off[i] < 2)) {
 	  validSmpl[i] = true;
-	  shiftv.push_back(boost::math::round(rdcn[i]) - rdcn[i]);
+	  shiftv.push_back((boost::math::round(rdcn[i]) - rdcn[i]) * (double) (off[i] + 1));   // per two copies
 	}
       }
       if (!shiftv.empty()) {
 	std::sort(shiftv.begin(), shiftv.end());
 	cnshift = shiftv[shiftv.size() / 2];
       }
-      for (int32_t i = 0; i < nsmpl; ++i) if (validSmpl[i]) rdcn[i] += cnshift;
+      for (int32_t i = 0; i < nsmpl; ++i) if (validSmpl[i]) rdcn[i] += cnshift / (double) (off[i] + 1);
 
       // Main CN
       std::vector<int32_t> cncount(MAX_CN, 0);
       for (int32_t i = 0; i < nsmpl; ++i) {
 	if (!validSmpl[i]) continue;
-	int32_t r = boost::math::iround(rdcn[i]);
+	int32_t r = boost::math::iround(rdcn[i]) + off[i];
 	if ((r >= 0) && (r < MAX_CN)) ++cncount[r];
       }
       int32_t cnmain = 0;
@@ -614,21 +621,21 @@ namespace torali
       double sMean = 0;
       int32_t nMain = 0;
       for (int32_t i = 0; i < nsmpl; ++i) {
-	if ((validSmpl[i]) && (boost::math::iround(rdcn[i]) == cnmain)) {
-	  sMean += rdcn[i];
+	if ((validSmpl[i]) && (boost::math::iround(rdcn[i]) + off[i] == cnmain)) {
+	  sMean += rdcn[i] + off[i];
 	  ++nMain;
 	}
       }
       if (nMain > 0) sMean /= (double) nMain;
       double sVar = 0;
       for (int32_t i = 0; i < nsmpl; ++i) {
-	if ((validSmpl[i]) && (boost::math::iround(rdcn[i]) == cnmain)) sVar += (rdcn[i] - sMean) * (rdcn[i] - sMean);
+	if ((validSmpl[i]) && (boost::math::iround(rdcn[i]) + off[i] == cnmain)) sVar += (rdcn[i] + off[i] - sMean) * (rdcn[i] + off[i] - sMean);
       }
       sd = (nMain > 0) ? std::sqrt(sVar / (double) nMain) : 0.025;
       if (sd < 0.025) sd = 0.025;
       cnsdStore = sd;
       // CNL
-      double const sdFit = (c.cnvSdFit) ? _detruncatedSd(sd) : sd;
+      double const sdFit = _detruncatedSd(sd);
 
       // GQ estimate
       int32_t nconf = 0;
@@ -637,7 +644,7 @@ namespace torali
 	  gqval[i] = 0;
 	  continue;
 	}
-	_computeCNLs(c, rdcn[i], sdFit, cnl, gqval, i);
+	_computeCNLs(c, rdcn[i], sdFit, cnl, gqval, i, 2);
 	if (gqval[i] >= c.genogq) {
 	  confident[i] = true;
 	  ++nconf;
@@ -650,7 +657,7 @@ namespace torali
       int32_t hbeyond = 0;
       for (int32_t i = 0; i < nsmpl; ++i) {
 	if (!confident[i]) continue;
-	int32_t r = boost::math::iround(rdcn[i]);
+	int32_t r = boost::math::iround(rdcn[i]) + off[i];
 	if ((r == 0) || (r == 1)) ++hdel;
 	else if ((r == 3) || (r == 4)) ++hdup;
 	else if (r >= 5) ++hbeyond;
@@ -668,8 +675,8 @@ namespace torali
       std::string cls = "CNV";
       if ((nconf < 50) || (ncar == 0)) cls = "DROP";
       else if (dirLoss) cls = ((double) hdel > floorNoise) ? ((multiCopy) ? "CNV" : "DEL") : "DROP";
-      else if (dirGain) cls = ((double) hdup > floorNoise) ? ((multiCopy) ? "CNV" : "DUP") : "DROP";
-      else if ((double) std::max(hdel, hdup) <= floorNoise) cls = "DROP";
+      else if (dirGain) cls = ((double) (hdup + hbeyond) > floorNoise) ? ((multiCopy) ? "CNV" : "DUP") : "DROP";
+      else if ((double) std::max(hdel, hdup + hbeyond) <= floorNoise) cls = "DROP";
       else if ((hdel >= hdup) && ((double) (hdup + hbeyond) <= 0.05 * (double) ncar)) cls = "DEL";
       else if ((hdup > hdel) && ((double) (hdel + hbeyond) <= 0.05 * (double) ncar)) cls = "DUP";
 
@@ -696,7 +703,7 @@ namespace torali
 	    gqval[i] = 0;
 	    continue;
 	  }
-	  _computeCNLs(c, rdcn[i], sdFit, cnl, gqval, i);
+	  _computeCNLs(c, rdcn[i], sdFit, cnl, gqval, i, 2);
 	  cnval[i] = boost::math::iround(rdcn[i]);
 	  if (!biallelic) {
 	    // multi-allelic CNV
@@ -705,13 +712,32 @@ namespace torali
 	    if (confident[i]) {
 	      dos[i] = (int8_t) std::min(cnval[i], 127);
 	      ++cnvncalled;
-	      if (cnval[i] != cnmain) ++cnvac;
+	      if (cnval[i] + off[i] != cnmain) ++cnvac;
 	    }
 	    continue;
 	  }
-	  if (cnval[i] >= 5) {
+	  if (cnval[i] + off[i] >= 5) {
 	    gts[i*2] = bcf_gt_missing; gts[i*2 + 1] = bcf_gt_missing;
 	    for (int32_t k = 0; k < 3; ++k) plval[i*3 + k] = bcf_int32_missing;
+	    continue;
+	  }
+	  if (off[i] == 1) {
+	    // Haploid
+	    double const hRR = cnl[i*MAX_CN + sRR - 1];
+	    double hRA = cnl[i*MAX_CN + sRA - 1];
+	    if (cls == "DUP") hRA = std::max(hRA, (double) cnl[i*MAX_CN + sAA - 1]);
+	    int32_t const hGt = (hRA > hRR) ? 1 : 0;
+	    double const hbest = std::max(hRR, hRA);
+	    plval[i*3 + 0] = (int32_t) std::max(0.0, boost::math::round(-10.0 * (hRR - hbest)));
+	    plval[i*3 + 1] = (int32_t) std::max(0.0, boost::math::round(-10.0 * (hRA - hbest)));
+	    plval[i*3 + 2] = bcf_int32_vector_end;
+	    gts[i*2] = bcf_gt_unphased(hGt);
+	    gts[i*2 + 1] = bcf_int32_vector_end;
+	    if (confident[i]) {
+	      dos[i] = (int8_t) hGt;
+	      cnvac += hGt;
+	      ++cnvncalled;
+	    }
 	    continue;
 	  }
 	  double glRR = cnl[i*MAX_CN + sRR];
@@ -808,7 +834,8 @@ namespace torali
 	const char* subt = "CNV";
 	bcf_update_info_string(hdr_out, rec, "SUBTYPE", subt);
 	bcf_update_info_string(hdr_out, rec, "SVTYPE", cls.c_str());
-	std::string alleles = (cls == "DEL") ? "N,<DEL>" : ((cls == "DUP") ? "N,<DUP>" : "N,<CNV>");
+	std::string const refAllele = ((rec->n_allele > 0) && (rec->d.allele != NULL)) ? std::string(rec->d.allele[0]) : std::string("N");
+	std::string alleles = refAllele + ((cls == "DEL") ? ",<DEL>" : ((cls == "DUP") ? ",<DUP>" : ",<CNV>"));
 	bcf_update_alleles_str(hdr_out, rec, alleles.c_str());
 
 	// Genotype fields
@@ -836,7 +863,7 @@ namespace torali
     if (c.cnvmaxmiss < 1) {
       int32_t nvalid = 0;
       for (int32_t i = 0; i < nsmpl; ++i) if (validSmpl[i]) ++nvalid;
-      if ((double) (nsmpl - nvalid) / (double) nsmpl > c.cnvmaxmiss) failgerm = true;
+      if ((nploidy == 0) || ((double) (nploidy - nvalid) / (double) nploidy > c.cnvmaxmiss)) failgerm = true;
     }
     if ((refined) && (ncar >= 10) && (c.hwe > 0) && (ficStore < 0) && (hwepvalStore < c.hwe)) failgerm = true;
     if ((refined) && (c.cnvmaxaf < 1) && (outSvtype == "DEL") && (afStore > c.cnvmaxaf)) failgerm = true;
@@ -849,7 +876,6 @@ namespace torali
     if (rdcn != NULL) free(rdcn);
     if (gqval != NULL) free(gqval);
     if (cnl != NULL) free(cnl);
-    if (ftin != NULL) { free(ftin[0]); free(ftin); }
     free(gts);
     free(plval);
     return failgerm;
@@ -1130,7 +1156,7 @@ namespace torali
 	  std::vector<int8_t> cdos;
 	  int32_t cdosac = 0, cdosncalled = 0;
 	  std::string cnsvt = "CNV";
-	  bool failgerm = _filterGermlineCNV(c, hdr, hdr_out, rec, cdos, cdosac, cdosncalled, cnsvt);
+	  bool failgerm = _filterGermlineCNV(c, hdr, hdr_out, rec, sm, cdos, cdosac, cdosncalled, cnsvt);
 	  if (!failgerm) {
 	    if (collapse) {
 	      // Collect CNV
@@ -1715,7 +1741,6 @@ namespace torali
       ("cnv-mappability", boost::program_options::value<float>(&c.cnvmap)->default_value(0.3), "min. mappable and unique fraction of the CNV (germline and somatic)")
       ("cnv-max-missing", boost::program_options::value<float>(&c.cnvmaxmiss)->default_value(0.05), "max. fraction of missing GTs (CNV)")
       ("cnv-max-af", boost::program_options::value<float>(&c.cnvmaxaf)->default_value(0.7), "max. AF for DEL (CNV)")
-      ("cnv-ploidy", boost::program_options::value<uint16_t>(&c.ploidy)->default_value(2), "baseline ploidy for CNV genotyping (CNV)")
       ("cnv-reciprocal", boost::program_options::value<float>(&c.recCnv)->default_value(0.8), "min. reciprocal overlap (CNV)")
       ("no-collapse", boost::program_options::bool_switch(&c.noCollapse), "disable redundant-site collapse")
       ("no-refine", boost::program_options::bool_switch(&c.noRefine), "disable population refinement (SV)")
@@ -1728,7 +1753,6 @@ namespace torali
       ("input-file", boost::program_options::value<boost::filesystem::path>(&c.vcffile), "input file")
       ("rcorr", boost::program_options::value<float>(&c.rcorr)->default_value(0.8), "min. genotype R^2 for redundant sites")
       ("rminshared", boost::program_options::value<int32_t>(&c.rminshared)->default_value(20), "min. samples to assess GT concordance")
-      ("cnv-sd-fit", boost::program_options::value<bool>(&c.cnvSdFit)->default_value(true), "CNLs use population SD (CNV)")
       ("genogq-multi", boost::program_options::value<float>(&c.genogqMulti)->default_value(3), "min. GQ for non-missing at multi-allelic loci")
       ("multi-alt-reads", boost::program_options::value<int32_t>(&c.multiAltReads)->default_value(8), "min. ALT reads for multi-allelic loci")
       ("multi-alt-frac", boost::program_options::value<float>(&c.multiAltFrac)->default_value(0.35, "0.35"), "min. ALT read fraction for multi-allelic loci")

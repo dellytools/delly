@@ -2,7 +2,6 @@
 #define CNV_H
 
 #include <limits>
-#include <sstream>
 #include <iomanip>
 #include "baf.h"
 #include <algorithm>
@@ -285,6 +284,7 @@ namespace torali
   genotypeCNVs(TConfig const& c, std::pair<uint32_t, uint32_t> const& gcbound, std::vector<uint16_t> const& gcContent, std::vector<uint16_t> const& uniqContent, TGcBias const& gcbias, std::vector<float> const& tileFac, uint32_t const regWin, TCoverage const& cov, TCoverage const& covUniq, TCoverage const& covMap, TCoverage const& covAll, char const* ref, bam_hdr_t const* hdr, int32_t const refIndex, std::vector<CNV>& cnvs) {
     for(uint32_t n = 0; n < cnvs.size(); ++n) {
       if (cnvs[n].chr != refIndex) continue;
+      if (ref != NULL) cnvs[n].refbase = _refAnchor(ref, cnvs[n].start + 1, hdr->target_len[refIndex])[0];
       DepthTrack const dt = uniqueTrack();
       double covsum = 0;
       double expcov = 0;
@@ -1214,8 +1214,6 @@ namespace torali
     int32_t* sr = NULL;
     int32_t ngt = 0;
     int32_t* gt = NULL;
-    uint32_t ndel = 0;
-    uint32_t ndup = 0;
     while (bcf_read(ifile, hdr, rec) == 0) {
       bcf_unpack(rec, BCF_UN_ALL);
       if (bcf_get_info_string(hdr, rec, "SVTYPE", &svt, &nsvt) <= 0) continue;
@@ -1244,8 +1242,6 @@ namespace torali
       if (bcf_get_info_int32(hdr, rec, "SR", &sr, &nsr) > 0) support += *sr;
       if (support <= 0) support = 1;
       svs[tid].push_back(SvInterval(rec->pos, end, support, dup));
-      if (dup) ++ndup;
-      else ++ndel;
     }
     for(uint32_t i = 0; i < svs.size(); ++i) std::sort(svs[i].begin(), svs[i].end());
     // Clean-up
@@ -1487,7 +1483,7 @@ namespace torali
 	}
 	bcf_update_id(hdr, rec, id.c_str());
 	std::string svtype = "CNV";
-	std::string alleles = "N,<" + svtype + ">";
+	std::string alleles = std::string(1, cnvs[i].refbase) + ",<" + svtype + ">";
 	bcf_update_alleles_str(hdr, rec, alleles.c_str());
       
 	// Add INFO fields

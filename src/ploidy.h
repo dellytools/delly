@@ -238,14 +238,25 @@ namespace torali
     std::vector<uint32_t> xHap(nsmpl, 0);
     std::vector<uint32_t> ySites(nsmpl, 0);
     std::vector<uint32_t> yCalled(nsmpl, 0);
+    std::vector<uint32_t> xCn1(nsmpl, 0);
+    std::vector<uint32_t> xCn2(nsmpl, 0);
     int32_t ngt = 0;
     int32_t* gt = NULL;
+    int32_t nrd = 0;
+    float* rd = NULL;
     while (bcf_sr_next_line(sr)) {
       bcf1_t* rec = bcf_sr_get_line(sr, 0);
       if (rec == NULL) continue;
       bool onX = (rec->rid == sm.xTid);
       if ((onX) && (_inRegions(sm.parX, rec->pos))) continue;
       if ((!onX) && (rec->rid != sm.yTid)) continue;
+      if ((onX) && (bcf_get_format_float(sr->readers[0].header, rec, "RDCN", &rd, &nrd) == nsmpl)) {
+	for(int32_t i = 0; i < nsmpl; ++i) {
+	  if ((bcf_float_is_missing(rd[i])) || (!std::isfinite(rd[i])) || (rd[i] < 0)) continue;
+	  if ((rd[i] >= 0.5) && (rd[i] < 1.5)) ++xCn1[i];
+	  else if ((rd[i] >= 1.5) && (rd[i] < 2.5)) ++xCn2[i];
+	}
+      }
       if (bcf_get_genotypes(sr->readers[0].header, rec, &gt, &ngt) < 1) continue;
       int32_t stride = ngt / nsmpl;
       for(int32_t i = 0; i < nsmpl; ++i) {
@@ -267,7 +278,21 @@ namespace torali
       }
     }
     if (gt != NULL) free(gt);
+    if (rd != NULL) free(rd);
     bcf_sr_destroy(sr);
+
+    // No GTs
+    bool anyGt = false;
+    for(int32_t i = 0; i < nsmpl; ++i) {
+      if (xCalled[i] + yCalled[i] > 0) anyGt = true;
+    }
+    if (!anyGt) {
+      for(int32_t i = 0; i < nsmpl; ++i) {
+	if (xCn1[i] + xCn2[i] < 20) continue;
+	sm.sex[i] = (xCn1[i] > xCn2[i]) ? 1 : 2;
+      }
+      return;
+    }
 
     // Ploidy already set
     bool encoded = false;

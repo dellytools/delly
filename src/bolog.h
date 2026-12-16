@@ -146,18 +146,6 @@ struct BoLog {
     return varqual;
   }
 
-  template<typename TConfig>
-  inline int32_t
-  _computeCNLs(TConfig const& c, double const mean, double const sd, float* gl, int32_t* gqval, int32_t const file_c) {
-    return _computeCNLs(c, mean, sd, gl, gqval, file_c, boost::math::iround(c.ploidy));
-  }
-
-  template<typename TConfig>
-  inline int32_t
-  _computeCNLs(TConfig const& c, double const mean, double const sd, float* gl, int32_t* gqval) {
-    return _computeCNLs(c, mean, sd, gl, gqval, 0);
-  }
-
 }
 
 #endif

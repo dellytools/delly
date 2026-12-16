@@ -162,7 +162,7 @@ Germline CNV calling can be done using short- or long-reads using this workflow.
 
 ## Somatic copy-number alterations (SCNAs)
 
-* CNVs are first called on the tumor genome in somatic mode. Depending on the coverage and tumor purity you can adapt the minimum CNV size (`-z`), the sample purity (`-p`) and the sample ploidy (`-y`) which affect the sensitivity of SCNA detection.
+* CNVs are first called on the tumor genome in somatic mode. Depending on the tumor purity you can adapt the sample purity (`-p`) and the sample ploidy (`-y`) which affect the sensitivity of SCNA detection. The sample sex is inferred from the read-depth of the sex chromosomes (`--sex auto`), for a tumor with sex chromosome losses or gains please specify the sex explicitly (`--sex male` or `--sex female`) and use the same value for the control.
 
 `delly cnv -m somatic -o tumor.bcf -c tumor.cov.gz -g hg38.fa tumor.bam`
 
@@ -176,7 +176,7 @@ Germline CNV calling can be done using short- or long-reads using this workflow.
 
 * The candidate CNVs are then genotyped in the control sample in somatic mode.
 
-`delly cnv -m somatic -v tumor.bcf -o control.bcf -g hg38.fa control.bam`
+`delly cnv -m somatic -b snv.hg38.bcf -v tumor.bcf -o control.bcf -g hg38.fa control.bam`
 
 * You can then merge both files using [bcftools](https://github.com/samtools/bcftools).
 

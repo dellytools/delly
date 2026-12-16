@@ -186,9 +186,8 @@ namespace torali
     std::vector<double> lgHomB;
     std::vector<double> lgHomS;
     double lgHomC;
-    bool calibrated;
 
-    BafModel(double const mf) : maxDepth(500), minFrac(mf), outlier(0.05), floorBaf(0.02), err(0.001), hetPrior(0.1), rhoHet(0.02), rhoHom(0.02), lgHomC(0), calibrated(false) {
+    BafModel(double const mf) : maxDepth(500), minFrac(mf), outlier(0.05), floorBaf(0.02), err(0.001), hetPrior(0.1), rhoHet(0.02), rhoHom(0.02), lgHomC(0) {
       for(double b = mf; b <= 0.5 + 1e-9; b += 0.005) grid.push_back(b);
       lgFac.resize(maxDepth + 1);
       for(uint32_t i = 0; i <= maxDepth; ++i) lgFac[i] = std::lgamma((double) i + 1.0);

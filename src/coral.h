@@ -761,7 +761,6 @@ namespace torali
       std::vector<BafRegion> reg;
       for(uint32_t i = 0; i < bins.size(); i += 5) reg.push_back(BafRegion(bins[i].refIndex, binStart[i], binStart[i] + binSize));
       calibrateBafModel(snv, reg, minHet, bm);
-      bm.calibrated = true;
     }
 
     // BAF and heterozygosity per bin
@@ -902,40 +901,29 @@ namespace torali
     if (applyFit) std::cerr << '[' << boost::posix_time::to_simple_string(now) << "] " << "Purity/ploidy fit: purity " << std::fixed << std::setprecision(2) << purity << ", ploidy " << ploidy << std::endl;
   }
 
-  // BAF QC
+  // Het. fraction for the ROH model
   template<typename TConfig>
   inline void
-  bafQC(TConfig& c, bam_hdr_t const* hdr, std::vector< std::vector<AlleleCount> > const& snv) {
+  typicalHetFraction(TConfig& c, bam_hdr_t const* hdr, std::vector< std::vector<AlleleCount> > const& snv) {
     SexModel sm;
     bool const hasSex = _sexChromosomes(hdr, sm);
-    uint64_t nAuto = 0, hAuto = 0, nX = 0, hX = 0;
     uint32_t const binSize = 1000000;
     uint32_t const minBinSites = 100;
-    std::vector<double> binHet;   // autosomal 1 Mb bins: confident het. fraction (median = typical, used by the ROH model)
+    std::vector<double> binHet;
     for(uint32_t ri = 0; ri < snv.size(); ++ri) {
-      bool const isX = ((hasSex) && ((int32_t) ri == sm.xTid));
-      if ((hasSex) && ((int32_t) ri == sm.yTid)) continue;
-      if ((!isX) && (c.chrSexCN.find((int32_t) ri) != c.chrSexCN.end())) continue;
+      if ((hasSex) && (((int32_t) ri == sm.xTid) || ((int32_t) ri == sm.yTid))) continue;
+      if (c.chrSexCN.find((int32_t) ri) != c.chrSexCN.end()) continue;
       uint32_t bin = 0, bn = 0, bh = 0;
       for(uint32_t i = 0; i < snv[ri].size(); ++i) {
-	uint64_t const het = (_confidentHet(snv[ri][i])) ? 1 : 0;
-	if (isX) {
-	  if (_inRegions(sm.parX, snv[ri][i].pos)) continue;
-	  ++nX;
-	  hX += het;
-	} else {
-	  ++nAuto;
-	  hAuto += het;
-	  uint32_t const b = (uint32_t) snv[ri][i].pos / binSize;
-	  if (b != bin) {
-	    if (bn >= minBinSites) binHet.push_back((double) bh / (double) bn);
-	    bin = b;
-	    bn = 0;
-	    bh = 0;
-	  }
-	  ++bn;
-	  bh += het;
+	uint32_t const b = (uint32_t) snv[ri][i].pos / binSize;
+	if (b != bin) {
+	  if (bn >= minBinSites) binHet.push_back((double) bh / (double) bn);
+	  bin = b;
+	  bn = 0;
+	  bh = 0;
 	}
+	++bn;
+	if (_confidentHet(snv[ri][i])) ++bh;
       }
       if (bn >= minBinSites) binHet.push_back((double) bh / (double) bn);
     }
@@ -943,22 +931,6 @@ namespace torali
       std::sort(binHet.begin(), binHet.end());
       c.rohHet = (float) binHet[binHet.size() / 2];
     }
-    double const hetAuto = (nAuto > 0) ? ((double) hAuto / (double) nAuto) : -1.0;
-    double const hetX = (nX > 0) ? ((double) hX / (double) nX) : -1.0;
-    double const xRatio = ((hetAuto > 0) && (hetX >= 0)) ? (hetX / hetAuto) : -1.0;
-    std::string sexBaf = (xRatio < 0) ? "unknown" : ((xRatio < 0.25) ? "male" : ((xRatio > 0.6) ? "female" : "undetermined"));
-    std::string sexReads = "none";
-    if (hasSex) {
-      std::map<int32_t, int32_t>::const_iterator it = c.chrSexCN.find(sm.xTid);
-      if (it != c.chrSexCN.end()) sexReads = (it->second == 1) ? "male" : "female";
-      else if (c.chrSexCN.find(sm.yTid) != c.chrSexCN.end()) sexReads = "female";
-    }
-
-    // Debug
-    //std::cerr << '[' << boost::posix_time::to_simple_string(now) << "] " << "BAF QC: " << (nAuto + nX) << " covered SNV sites, autosomal het. fraction " << std::fixed << std::setprecision(3) << hetAuto << ", chrX het. fraction " << hetX << " (ratio " << std::setprecision(2) << xRatio << ", " << sexBaf << "), hom. site minor-allele rate " << errStr << std::endl;
-    //if ((!c.somatic) && ((sexBaf == "male") || (sexBaf == "female")) && ((sexReads == "male") || (sexReads == "female")) && (sexBaf != sexReads)) std::cerr << "Warning: The sample sex from the read density (" << sexReads << ") disagrees with the chrX heterozygosity (" << sexBaf << ")." << std::endl;
-    //if (nAuto + nX < 1000000) std::cerr << "Warning: The BAF channel is underpowered (" << (nAuto + nX) << " SNV sites with at least " << c.minSnvDepth << " reads); the allelic copy-number and purity/ploidy estimates may be unreliable." << std::endl;
-    //std::cerr << "##dellyQC=<snvSites=" << (nAuto + nX) << ",autosomalHetFraction=" << std::fixed << std::setprecision(3) << hetAuto << ",typicalHetFraction=" << c.rohHet << ",chrXHetFraction=" << hetX << ",chrXHetRatio=" << std::setprecision(2) << xRatio << ",sexFromBAF=" << sexBaf << ",sexFromReads=" << sexReads << ",homMinorAlleleRate=" << errStr << ">" << std::endl;
   }
 
   template<typename TConfig>
@@ -1005,12 +977,11 @@ namespace torali
       ("covfile,c", boost::program_options::value<boost::filesystem::path>(&c.covfile), "gzipped coverage file")
       ("segmentation,u", boost::program_options::value<boost::filesystem::path>(&c.segfile), "segmentation BED output file")
       ("roh,r", boost::program_options::value<boost::filesystem::path>(&c.rohfile), "runs of homozygosity BED output file")
-      ("roh-min", boost::program_options::value<uint32_t>(&c.rohMinLen)->default_value(1000000), "min. length of a ROH")
       ;
 
     boost::program_options::options_description cnv("CNV calling");
     cnv.add_options()
-      ("cnv-size,z", boost::program_options::value<uint32_t>(&c.minCnvSize)->default_value(1000), "min. CNV size")
+      ("cnv-size,z", boost::program_options::value<uint32_t>(&c.minCnvSize)->default_value(1000), "min. size of SV-informed CNVs (-s)")
       ("vcffile,v", boost::program_options::value<boost::filesystem::path>(&c.genofile), "input CNV BCF file for re-genotyping")
       ("svfile,s", boost::program_options::value<boost::filesystem::path>(&c.svfile), "input SV BCF file for SV-informed CNV calling")
       ("minclip", boost::program_options::value<uint32_t>(&c.minClip)->default_value(25), "min. clipping length")
@@ -1019,7 +990,6 @@ namespace torali
       ("penalty", boost::program_options::value<float>(&c.penalty)->default_value(3), "segmentation penalty")
       ("cnv-merge", boost::program_options::value<float>(&c.cnMergeTol)->default_value(0.25), "min. log2 ratio to separate CNVs")
       ("cnv-merge-cn", boost::program_options::value<float>(&c.cnMergeCN)->default_value(0.4), "min. CN difference to separate CNVs")
-      ("cnv-merge-gap", boost::program_options::value<uint32_t>(&c.cnMergeGap)->default_value(1000000), "max. unmappable gap to merge")
       ("cnv-qual", boost::program_options::value<int32_t>(&c.cnvMinQual)->default_value(5), "min. quality for PASS")
       ;
 
@@ -1028,9 +998,8 @@ namespace torali
       ("mode,m", boost::program_options::value<std::string>(&mode)->default_value("germline"), "CNV calling mode [germline|somatic]")
       ("ploidy,y", boost::program_options::value<std::string>(&ploidyStr)->default_value("2"), "sample ploidy (number or auto)")
       ("purity,p", boost::program_options::value<float>(&c.purity)->default_value(1), "sample purity [0.1, 1]")
-      ("snv-sites,b", boost::program_options::value<boost::filesystem::path>(&c.snvSites), "common SNV sites in VCF/BCF format")
+      ("snv-sites,b", boost::program_options::value<boost::filesystem::path>(&c.snvSites), "common SNV sites (indexed BCF)")
       ("ctrl-ploidy", boost::program_options::value<float>(&c.ctrlPloidy)->default_value(2), "control ploidy")
-      ("haploid-chr", boost::program_options::value<std::string>(&haploidChr), "haploid chromosomes, e.g. chrX,chrY")
       ("sex", boost::program_options::value<std::string>(&c.sexArg)->default_value("auto"), "sample sex [auto, male, female, none]")
       ;
     
@@ -1062,6 +1031,9 @@ namespace torali
       ("snv-baseq", boost::program_options::value<uint16_t>(&minBaseQual)->default_value(20), "min. base quality at SNV sites")
       ("baf-sd", boost::program_options::value<float>(&c.bafSdMin)->default_value(0.03), "min. BAF standard deviation for the allelic copy-number decision")
       ("percentile", boost::program_options::value<float>(&c.exclgc)->default_value(0.0005), "excl. extreme GC fraction")
+      ("roh-min", boost::program_options::value<uint32_t>(&c.rohMinLen)->default_value(1000000), "min. length of a ROH")
+      ("cnv-merge-gap", boost::program_options::value<uint32_t>(&c.cnMergeGap)->default_value(1000000), "max. unmappable gap to merge")
+      ("haploid-chr", boost::program_options::value<std::string>(&haploidChr), "haploid chromosomes, e.g. chrX,chrY")
       ("no-window-selection", "no scan window selection")
       ;
 
@@ -1118,6 +1090,10 @@ namespace torali
     if (c.targetReads == 0) c.targetReads = 150;
 
     // Calling mode
+    if ((mode != "germline") && (mode != "somatic")) {
+      std::cerr << "Unknown --mode value: " << mode << " [germline, somatic]" << std::endl;
+      return 1;
+    }
     c.somatic = (mode == "somatic");
     if ((c.sexArg != "auto") && (c.sexArg != "male") && (c.sexArg != "female") && (c.sexArg != "none")) {
       std::cerr << "Unknown --sex value: " << c.sexArg << " [auto, male, female, none]" << std::endl;
@@ -1375,7 +1351,6 @@ namespace torali
     if (vm.count("basecov")) c.basecov = true;
     else if (vm.count("fragmentcov")) c.basecov = false;
     else c.basecov = ((!pairedLib) && (li.rs >= 500));
-    if ((c.basecov) && (!vm.count("cnv-del-confirm"))) c.cnvDelConfirm = std::numeric_limits<float>::max();
 
     // GC bias estimation
     typedef std::pair<uint32_t, uint32_t> TGCBound;
@@ -1498,7 +1473,7 @@ namespace torali
 	bam_hdr_t* hdr = sam_hdr_read(samfile);
 	fitPurityPloidy(c, hdr, regRatio, regWin, snv, !vm["purity"].defaulted(), c.ploidyAuto, bafModel, c.purity, c.ploidy, c.bafBal, c.bafTypicalHet);
 	c.expectedCN = c.purity * c.ploidy + (1.0 - c.purity) * c.ctrlPloidy;
-	bafQC(c, hdr, snv);
+	typicalHetFraction(c, hdr, snv);
 	bam_hdr_destroy(hdr);
 	sam_close(samfile);
       }
