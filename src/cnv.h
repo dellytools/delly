@@ -1555,7 +1555,7 @@ namespace torali
 	if (c.hasGenoFile) rec->qual = cnvs[i].qval;  // Leave site quality in genotyping mode
 	else rec->qual = qval;
 	// Filter DELs
-	bool delReject = ((!c.somatic) && (!cnvs[i].svcand) && (cnvs[i].cn < (double) _refCN(c, cnvs[i].chr, _cnvMid(cnvs[i]))) && (cnvs[i].rdcnt >= 0) && (cnvs[i].rdcnt > c.cnvDelConfirm));
+	bool delReject = ((!c.somatic) && ((c.hasGenoFile) || (!cnvs[i].svcand)) && (cnvs[i].cn < (double) _refCN(c, cnvs[i].chr, _cnvMid(cnvs[i]))) && (cnvs[i].rdcnt >= 0) && (cnvs[i].rdcnt > c.cnvDelConfirm));
 	tmpi = bcf_hdr_id2int(hdr, BCF_DT_ID, "PASS");
 	if ((rec->qual < c.cnvMinQual) || (delReject)) tmpi = bcf_hdr_id2int(hdr, BCF_DT_ID, "LowQual");
 	bcf_update_filter(hdr, rec, &tmpi, 1);
