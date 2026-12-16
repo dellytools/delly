@@ -34,7 +34,7 @@ endif
 ifeq (${STATIC}, 1)
 	LDFLAGS += -static -static-libgcc -lhts -lz -llzma -lbz2 -ldeflate
 else
-	LDFLAGS += -lhts -lz -llzma -lbz2 -Wl,-rpath,${HTSLIBLIBDIR}
+	LDFLAGS += -lhts -lz -llzma -lbz2 -ldeflate -Wl,-rpath,${HTSLIBLIBDIR}
 endif
 
 # Flags for debugging, profiling and releases
@@ -61,7 +61,7 @@ TARGETS = ${SUBMODULES} ${BUILT_PROGRAMS}
 all:   	$(TARGETS)
 
 .htslib: $(HTSLIBSOURCES)
-	if [ -r src/htslib/Makefile ]; then cd src/htslib && autoreconf -i && ./configure --disable-s3 --disable-gcs --disable-libcurl --disable-plugins && $(MAKE) lib-static && cd ../../ && touch .htslib; fi
+	if [ -r src/htslib/Makefile ]; then cd src/htslib && autoreconf -i && ./configure --disable-s3 --disable-gcs --disable-libcurl --disable-plugins --with-libdeflate && $(MAKE) lib-static && cd ../../ && touch .htslib; fi
 
 src/delly: ${SUBMODULES} $(SOURCES)
 	$(CXX) $(CXXFLAGS) $@.cpp src/edlib.cpp -o $@ $(LDFLAGS)

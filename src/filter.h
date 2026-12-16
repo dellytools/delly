@@ -558,7 +558,10 @@ namespace torali
     bool ok = ((rdcn != NULL) && (nrdcn >= nsmpl));
     if (ok && (ncnval < nsmpl)) cnval = (int32_t*) realloc(cnval, nsmpl * sizeof(int32_t));
     if (ok && (ngqval < nsmpl)) gqval = (int32_t*) realloc(gqval, nsmpl * sizeof(int32_t));
-    if (ok && (ncnl < nsmpl * MAX_CN)) cnl = (float*) realloc(cnl, nsmpl * MAX_CN * sizeof(float));
+    if (ok && (ncnl < nsmpl * MAX_CN)) {
+      cnl = (float*) realloc(cnl, nsmpl * MAX_CN * sizeof(float));
+      for (int32_t k = 0; k < nsmpl * MAX_CN; ++k) bcf_float_set_missing(cnl[k]);
+    }
     int32_t* gts = (int32_t*) malloc(nsmpl * 2 * sizeof(int32_t));
     int32_t* plval = (int32_t*) malloc(nsmpl * 3 * sizeof(int32_t));
     std::vector<bool> validSmpl(nsmpl, false);
@@ -581,6 +584,7 @@ namespace torali
     cnvncalled = 0;
 
     bool refined = false;
+    bool hapOnly = false;
     bool keep = false;
     int32_t ncar = 0;
     double ficStore = 0;
@@ -695,6 +699,7 @@ namespace torali
 	// Recompute CNL
 	typedef std::vector<double> TGLs;
 	std::vector<TGLs> glVector;
+	std::vector<TGLs> glPairs;
 	for (int32_t i = 0; i < nsmpl; ++i) {
 	  if (!validSmpl[i]) {
 	    gts[i*2] = bcf_gt_missing; gts[i*2 + 1] = bcf_gt_missing;
@@ -710,7 +715,7 @@ namespace torali
 	    gts[i*2] = bcf_gt_missing; gts[i*2 + 1] = bcf_gt_missing;
 	    for (int32_t k = 0; k < 3; ++k) plval[i*3 + k] = bcf_int32_missing;
 	    if (confident[i]) {
-	      dos[i] = (int8_t) std::min(cnval[i], 127);
+	      dos[i] = (int8_t) std::min(cnval[i] + off[i], 127);
 	      ++cnvncalled;
 	      if (cnval[i] + off[i] != cnmain) ++cnvac;
 	    }
@@ -734,6 +739,10 @@ namespace torali
 	    gts[i*2] = bcf_gt_unphased(hGt);
 	    gts[i*2 + 1] = bcf_int32_vector_end;
 	    if (confident[i]) {
+	      TGLs pair(2);
+	      pair[0] = std::pow((double) 10.0, hRR);
+	      pair[1] = std::pow((double) 10.0, hRA);
+	      glPairs.push_back(pair);
 	      dos[i] = (int8_t) hGt;
 	      cnvac += hGt;
 	      ++cnvncalled;
@@ -781,28 +790,36 @@ namespace torali
 	}
 
 	// Population estimates
-	if (!glVector.empty()) {
+	if ((!glVector.empty()) || (!glPairs.empty())) {
 	  refined = true;
+	  hapOnly = glVector.empty();
 	  double hweAF[2];
 	  hweAF[0] = 0.5;
 	  hweAF[1] = 0.5;
-	  _estBiallelicAF(c, glVector, hweAF);
+	  _estBiallelicAF(c, glVector, glPairs, hweAF);
 	  double mleGTFreq[3];
 	  mleGTFreq[0] = 0;
 	  mleGTFreq[1] = 0;
 	  mleGTFreq[2] = 0;
-	  _estBiallelicGTFreq(c, glVector, mleGTFreq);
 	  double Fic = 0;
-	  _estBiallelicFIC(glVector, hweAF, Fic);
 	  double rsq = 0;
-	  _estBiallelicRSQ(glVector, hweAF, rsq);
 	  double pval = 1;
-	  _estBiallelicHWE_LRT(glVector, hweAF, mleGTFreq, pval);
+	  if (!glVector.empty()) {
+	    // GT frequency statistics on the diploid samples
+	    double dipAF[2];
+	    dipAF[0] = hweAF[0];
+	    dipAF[1] = hweAF[1];
+	    if (!glPairs.empty()) _estBiallelicAF(c, glVector, dipAF);
+	    _estBiallelicGTFreq(c, glVector, mleGTFreq);
+	    _estBiallelicFIC(glVector, dipAF, Fic);
+	    _estBiallelicHWE_LRT(glVector, dipAF, mleGTFreq, pval);
+	  }
+	  _estBiallelicRSQ(glVector, glPairs, hweAF, rsq);
 	  ficStore = Fic;
 	  hwepvalStore = pval;
 	  afStore = hweAF[1];
 	  float afmle = (float) hweAF[1];
-	  int32_t acmle = (int32_t) boost::math::iround(hweAF[1] * 2.0 * (double) glVector.size());
+	  int32_t acmle = (int32_t) boost::math::iround(hweAF[1] * (2.0 * (double) glVector.size() + (double) glPairs.size()));
 	  float gfmle[3];
 	  gfmle[0] = (float) mleGTFreq[0];
 	  gfmle[1] = (float) mleGTFreq[1];
@@ -866,7 +883,7 @@ namespace torali
       if ((nploidy == 0) || ((double) (nploidy - nvalid) / (double) nploidy > c.cnvmaxmiss)) failgerm = true;
     }
     if ((refined) && (ncar >= 10) && (c.hwe > 0) && (ficStore < 0) && (hwepvalStore < c.hwe)) failgerm = true;
-    if ((refined) && (c.cnvmaxaf < 1) && (outSvtype == "DEL") && (afStore > c.cnvmaxaf)) failgerm = true;
+    if ((refined) && (c.cnvmaxaf < 1) && ((outSvtype == "DEL") || (hapOnly)) && (afStore > c.cnvmaxaf)) failgerm = true;
     if ((keep) && (!failgerm)) {
       int32_t fltid = bcf_hdr_id2int(hdr_out, BCF_DT_ID, "PASS");
       bcf_update_filter(hdr_out, rec, &fltid, 1);
