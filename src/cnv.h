@@ -1302,7 +1302,7 @@ namespace torali
 	CNV cnv;
 	std::string chrName = bcf_hdr_id2name(hdr, rec->rid);
 	int32_t tid = bam_name2id(hd, chrName.c_str());
-	if (tid < 0) continue;
+	if ((tid < 0) || (rec->pos >= (int32_t) hd->target_len[tid])) continue;
 	cnv.chr = tid;
 	cnv.start = rec->pos;
 	cnv.qval = rec->qual;
