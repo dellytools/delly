@@ -57,20 +57,17 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
 
       - name: Install dependencies
         run: |
-          brew install boost htslib autoconf libtool automake
+          brew install boost htslib libdeflate
 
       - name: Build
         run: |
-          export PATH="$(brew --prefix libtool)/libexec/gnubin:$PATH"
-          export CMAKE_POLICY_VERSION_MINIMUM=3.5
-          export CXXFLAGS="-I$(brew --prefix boost)/include -I$(brew --prefix htslib)/include"
-          export LDFLAGS="-L$(brew --prefix boost)/lib -L$(brew --prefix htslib)/lib"
-          make
+          CXXFLAGS="-I$(brew --prefix boost)/include -I$(brew --prefix htslib)/include"
+          LDFLAGS="-L$(brew --prefix boost)/lib -L$(brew --prefix htslib)/lib -L$(brew --prefix libdeflate)/lib"
+          export CXXFLAGS LDFLAGS
+          make HTSLIBINCDIR="$(brew --prefix htslib)/include" HTSLIBLIBDIR="$(brew --prefix htslib)/lib"
 
       - name: Rename binary
         run: |
