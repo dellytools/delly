@@ -5,7 +5,7 @@ namespace torali
 {
 
 
-  std::string dellyVersionNumber = "2.8.2";
+  std::string dellyVersionNumber = "2.8.3";
 
   inline 
     void printTitle(std::string const& title) 
