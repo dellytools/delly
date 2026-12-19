@@ -2455,8 +2455,8 @@ namespace torali
     boost::program_options::options_description generic("Generic options");
     generic.add_options()
       ("help,?", "show help message")
-      ("genome,g", boost::program_options::value<boost::filesystem::path>(&c.genome), "reference FASTA")
-      ("outfile,o", boost::program_options::value<boost::filesystem::path>(&c.outfile), "Merged SV BCF output file")
+      ("genome,g", pathOption(c.genome), "reference FASTA")
+      ("outfile,o", pathOption(c.outfile), "Merged SV BCF output file")
       ("quality,y", boost::program_options::value<int32_t>(&c.qualthres)->default_value(200), "min. SV/CNV quality")
       ("recurrent,q", boost::program_options::value<int32_t>(&c.recurrentSamples)->default_value(10), "carrier count to keep low-quality SVs/CNVs")
       ("chunks,u", boost::program_options::value<uint32_t>(&c.chunksize)->default_value(500), "max. chunk size to merge groups of BCF files")
@@ -2502,7 +2502,7 @@ namespace torali
     // Define hidden options
     boost::program_options::options_description hidden("Hidden options");
     hidden.add_options()
-      ("input-file", boost::program_options::value< std::vector<boost::filesystem::path> >(&c.files), "input file")
+      ("input-file", pathListOption(c.files), "input file")
       ;
     boost::program_options::positional_options_description pos_args;
     pos_args.add("input-file", -1);

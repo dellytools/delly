@@ -1722,7 +1722,7 @@ namespace torali
     generic.add_options()
       ("help,?", "show help message")
       ("filter,f", boost::program_options::value<std::string>(&c.filter)->default_value("somatic"), "Filter mode (somatic, germline)")
-      ("outfile,o", boost::program_options::value<boost::filesystem::path>(&c.outfile), "Filtered SV/CNV BCF output file")
+      ("outfile,o", pathOption(c.outfile), "Filtered SV/CNV BCF output file")
       ("minsize,m", boost::program_options::value<int32_t>(&c.minsize)->default_value(0), "min. SV/CNV size")
       ("maxsize,n", boost::program_options::value<int32_t>(&c.maxsize)->default_value(500000000), "max. SV/CNV size")
       ("quality,y", boost::program_options::value<int32_t>(&c.qualthres)->default_value(300), "min. site quality (SV)")
@@ -1735,7 +1735,7 @@ namespace torali
     // Define somatic options
     boost::program_options::options_description somatic("Somatic options");
     somatic.add_options()
-      ("samples,s", boost::program_options::value<boost::filesystem::path>(&c.samplefile), "sample file")
+      ("samples,s", pathOption(c.samplefile), "sample file")
       ("coverage,v", boost::program_options::value<int32_t>(&c.coverage)->default_value(10), "min. coverage in tumor (SV)")
       ("controlcont,c", boost::program_options::value<float>(&c.controlcont)->default_value(0.0), "max. frac. ALT support in control (SV)")
       ("pmiss", boost::program_options::value<float>(&c.pmiss)->default_value(0.05), "max. probability ALT missed in control (SV)")
@@ -1767,7 +1767,7 @@ namespace torali
     // Define hidden options
     boost::program_options::options_description hidden("Hidden options");
     hidden.add_options()
-      ("input-file", boost::program_options::value<boost::filesystem::path>(&c.vcffile), "input file")
+      ("input-file", pathOption(c.vcffile), "input file")
       ("rcorr", boost::program_options::value<float>(&c.rcorr)->default_value(0.8), "min. genotype R^2 for redundant sites")
       ("rminshared", boost::program_options::value<int32_t>(&c.rminshared)->default_value(20), "min. samples to assess GT concordance")
       ("genogq-multi", boost::program_options::value<float>(&c.genogqMulti)->default_value(3), "min. GQ for non-missing at multi-allelic loci")
