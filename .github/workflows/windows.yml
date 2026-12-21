@@ -20,33 +20,33 @@ jobs:
     - name: Setup MSYS2
       uses: msys2/setup-msys2@v2
       with:
-        msystem: MINGW64
+        msystem: UCRT64
         update: true
         install: >-
-          mingw-w64-x86_64-binutils
-          mingw-w64-x86_64-crt
-          mingw-w64-x86_64-gcc
-          mingw-w64-x86_64-headers
-          mingw-w64-x86_64-libgomp
-          mingw-w64-x86_64-libstdc++
-          mingw-w64-x86_64-libwinpthread
-          mingw-w64-x86_64-make
-          mingw-w64-x86_64-pkgconf
-          mingw-w64-x86_64-winpthreads
-          mingw-w64-x86_64-boost
-          mingw-w64-x86_64-xz
-          mingw-w64-x86_64-curl
-          mingw-w64-x86_64-zlib
-          mingw-w64-x86_64-bzip2
+          mingw-w64-ucrt-x86_64-binutils
+          mingw-w64-ucrt-x86_64-crt
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-headers
+          mingw-w64-ucrt-x86_64-libgomp
+          mingw-w64-ucrt-x86_64-gcc-libs
+          mingw-w64-ucrt-x86_64-libwinpthread
+          mingw-w64-ucrt-x86_64-make
+          mingw-w64-ucrt-x86_64-pkgconf
+          mingw-w64-ucrt-x86_64-winpthreads
+          mingw-w64-ucrt-x86_64-boost
+          mingw-w64-ucrt-x86_64-xz
+          mingw-w64-ucrt-x86_64-curl
+          mingw-w64-ucrt-x86_64-zlib
+          mingw-w64-ucrt-x86_64-bzip2
           autoconf
           automake
           libtool
           pkg-config
-          mingw-w64-x86_64-cmake
-          mingw-w64-x86_64-libdeflate
-          mingw-w64-x86_64-libtre
-          mingw-w64-x86_64-libsystre
-          mingw-w64-x86_64-gettext
+          mingw-w64-ucrt-x86_64-cmake
+          mingw-w64-ucrt-x86_64-libdeflate
+          mingw-w64-ucrt-x86_64-libtre
+          mingw-w64-ucrt-x86_64-libsystre
+          mingw-w64-ucrt-x86_64-gettext-runtime
           make
           git
 
