@@ -788,10 +788,10 @@ namespace torali {
    generic.add_options()
      ("help,?", "show help message")
      ("svtype,t", boost::program_options::value<std::string>(&svtype)->default_value("ALL"), "SV type to compute [DEL, INS, DUP, INV, BND, ALL]")
-     ("genome,g", boost::program_options::value<boost::filesystem::path>(&c.genome), "genome fasta file")
+     ("genome,g", pathOption(c.genome), "genome fasta file")
      ("mode,y", boost::program_options::value<std::string>(&mode)->default_value("squashed"), "input mode [squashed, diploid]")
      ("sex", boost::program_options::value<std::string>(&c.sexArg)->default_value("auto"), "sample sex [auto, male, female, none, file]")
-     ("outfile,o", boost::program_options::value<boost::filesystem::path>(&c.outfile), "SV output file")
+     ("outfile,o", pathOption(c.outfile), "SV output file")
      ;
    
    boost::program_options::options_description disc("Discovery options");
@@ -812,7 +812,7 @@ namespace torali {
 
    boost::program_options::options_description hidden("Hidden options");
    hidden.add_options()
-     ("input-file", boost::program_options::value< std::vector<boost::filesystem::path> >(&c.files), "input file")
+     ("input-file", pathListOption(c.files), "input file")
      ;
    
    boost::program_options::positional_options_description pos_args;

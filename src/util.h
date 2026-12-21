@@ -4,6 +4,8 @@
 #include <boost/multi_array.hpp>
 #include <boost/unordered_map.hpp>
 #include <boost/algorithm/string.hpp>
+#include <boost/filesystem.hpp>
+#include <boost/program_options/value_semantic.hpp>
 #include <boost/iostreams/filtering_streambuf.hpp>
 #include <boost/iostreams/copy.hpp>
 #include <boost/iostreams/filter/gzip.hpp>
@@ -83,12 +85,12 @@ namespace torali
 
   // Read count struct
   struct ReadCount {
-    int32_t leftRC;
-    int32_t rc;
-    int32_t rightRC;
+    int64_t leftRC;
+    int64_t rc;
+    int64_t rightRC;
 
     ReadCount() : leftRC(0), rc(0), rightRC(0) {}
-    ReadCount(int32_t l, int32_t m, int32_t r) : leftRC(l), rc(m), rightRC(r) {}
+    ReadCount(int64_t l, int64_t m, int64_t r) : leftRC(l), rc(m), rightRC(r) {}
   };
 
   template<typename TValue>
@@ -317,6 +319,22 @@ namespace torali
     bfile.close();
     if ((byte1 == '\x1F') && (byte2 == '\x8B')) return true;
     else return false;
+  }
+
+  inline boost::program_options::typed_value<std::string>*
+  pathOption(boost::filesystem::path& target) {
+    return boost::program_options::value<std::string>()->notifier(
+      [&target](std::string const& s) { target = boost::filesystem::path(s); });
+  }
+
+  inline boost::program_options::typed_value<std::vector<std::string>>*
+  pathListOption(std::vector<boost::filesystem::path>& target) {
+    return boost::program_options::value<std::vector<std::string>>()->notifier(
+      [&target](std::vector<std::string> const& vs) {
+	target.clear();
+	target.reserve(vs.size());
+	for (std::string const& s : vs) target.emplace_back(s);
+      });
   }
 
   // Output directory/file checks

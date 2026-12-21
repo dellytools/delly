@@ -222,14 +222,14 @@ namespace torali {
      ("help,?", "show help message")
      ("svtype,t", boost::program_options::value<std::string>(&svtype)->default_value("ALL"), "SV type to compute [DEL, INS, DUP, INV, BND, ALL]")
      ("technology,y", boost::program_options::value<std::string>(&mode)->default_value("ont"), "seq. technology [pb, ont]")
-     ("genome,g", boost::program_options::value<boost::filesystem::path>(&c.genome), "genome fasta file")
-     ("exclude,x", boost::program_options::value<boost::filesystem::path>(&c.exclude), "file with regions to exclude")
-     ("outfile,o", boost::program_options::value<boost::filesystem::path>(&c.outfile), "BCF output file")
+     ("genome,g", pathOption(c.genome), "genome fasta file")
+     ("exclude,x", pathOption(c.exclude), "file with regions to exclude")
+     ("outfile,o", pathOption(c.outfile), "BCF output file")
      ;
    
    boost::program_options::options_description disc("Discovery options");
    disc.add_options()
-     ("alt-align,l", boost::program_options::value<boost::filesystem::path>(&c.altfile), "alternate alignments config file")
+     ("alt-align,l", pathOption(c.altfile), "alternate alignments config file")
      ("map-qual,q", boost::program_options::value<uint16_t>(&c.minMapQual)->default_value(1), "min. mapping quality")
      ("minclip,c", boost::program_options::value<uint32_t>(&c.minClip)->default_value(25), "min. clipping length")
      ("min-clique-size,z", boost::program_options::value<uint32_t>(&c.minCliqueSize)->default_value(3), "min. clique size")     
@@ -257,16 +257,16 @@ namespace torali {
    
    boost::program_options::options_description geno("Genotyping options");
    geno.add_options()
-     ("vcffile,v", boost::program_options::value<boost::filesystem::path>(&c.vcffile), "input VCF/BCF file for genotyping")
+     ("vcffile,v", pathOption(c.vcffile), "input VCF/BCF file for genotyping")
      ("geno-qual,u", boost::program_options::value<uint16_t>(&c.minGenoQual)->default_value(5), "min. mapping quality for genotyping")
      ("max-geno-count,b", boost::program_options::value<uint32_t>(&c.maxGenoReadCount)->default_value(250), "max. reads aligned for SR genotyping")
-     ("dump,d", boost::program_options::value<boost::filesystem::path>(&c.dumpfile), "gzipped output file for SV-reads")
+     ("dump,d", pathOption(c.dumpfile), "gzipped output file for SV-reads")
      ("sex", boost::program_options::value<std::string>(&c.sexArg)->default_value("auto"), "sample sex [auto, male, female, none, file]")
      ;
 
    boost::program_options::options_description hidden("Hidden options");
    hidden.add_options()
-     ("input-file", boost::program_options::value< std::vector<boost::filesystem::path> >(&c.files), "input file")
+     ("input-file", pathListOption(c.files), "input file")
      ("pruning", boost::program_options::value<uint32_t>(&c.graphPruning)->default_value(1000), "graph pruning cutoff")
      ("extension", boost::program_options::value<float>(&c.indelExtension)->default_value(0.5), "enforce indel extension")
      ("read-cap", boost::program_options::value<int32_t>(&c.genoCap)->default_value(25), "max. per-read genotype quality")

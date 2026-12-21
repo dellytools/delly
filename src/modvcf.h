@@ -477,7 +477,7 @@ vcfOutput(TConfig const& c, std::vector<TStructuralVariantRecord> const& svs, TJ
   bcf_hdr_append(hdr, "##FORMAT=<ID=RC,Number=1,Type=Integer,Description=\"Raw high-quality read counts or base counts for the SV\">");
   bcf_hdr_append(hdr, "##FORMAT=<ID=RCL,Number=1,Type=Integer,Description=\"Raw high-quality read counts or base counts for the left control region\">");
   bcf_hdr_append(hdr, "##FORMAT=<ID=RCR,Number=1,Type=Integer,Description=\"Raw high-quality read counts or base counts for the right control region\">");
-  bcf_hdr_append(hdr, "##FORMAT=<ID=RDCN,Number=1,Type=Integer,Description=\"Read-depth based copy-number estimate for autosomal sites\">");
+  bcf_hdr_append(hdr, "##FORMAT=<ID=RDCN,Number=1,Type=Float,Description=\"Read-depth based copy-number estimate for autosomal sites\">");
   bcf_hdr_append(hdr, "##FORMAT=<ID=DR,Number=1,Type=Integer,Description=\"# high-quality reference pairs\">");
   bcf_hdr_append(hdr, "##FORMAT=<ID=DV,Number=1,Type=Integer,Description=\"# high-quality variant pairs\">");
   bcf_hdr_append(hdr, "##FORMAT=<ID=RR,Number=1,Type=Integer,Description=\"# high-quality reference junction reads\">");
@@ -510,7 +510,7 @@ vcfOutput(TConfig const& c, std::vector<TStructuralVariantRecord> const& svs, TJ
     int32_t *rcl = (int*) malloc(bcf_hdr_nsamples(hdr) * sizeof(int));
     int32_t *rc = (int*) malloc(bcf_hdr_nsamples(hdr) * sizeof(int));
     int32_t *rcr = (int*) malloc(bcf_hdr_nsamples(hdr) * sizeof(int));
-    int32_t *cnest = (int*) malloc(bcf_hdr_nsamples(hdr) * sizeof(int));
+    float *cnest = (float*) malloc(bcf_hdr_nsamples(hdr) * sizeof(float));
     int32_t *drcount = (int*) malloc(bcf_hdr_nsamples(hdr) * sizeof(int));
     int32_t *dvcount = (int*) malloc(bcf_hdr_nsamples(hdr) * sizeof(int));
     int32_t *rrcount = (int*) malloc(bcf_hdr_nsamples(hdr) * sizeof(int));
@@ -848,16 +848,25 @@ vcfOutput(TConfig const& c, std::vector<TStructuralVariantRecord> const& svs, TJ
 	}
 	
 	// Compute RCs
-	rcl[file_c] = readCountMap[file_c][svIter->id].leftRC;
-	rc[file_c] = readCountMap[file_c][svIter->id].rc;
-	rcr[file_c] = readCountMap[file_c][svIter->id].rightRC;
+	int64_t rcLeft = readCountMap[file_c][svIter->id].leftRC;
+	int64_t rcMid = readCountMap[file_c][svIter->id].rc;
+	int64_t rcRight = readCountMap[file_c][svIter->id].rightRC;
 	cnest[file_c] = -1;
-	if (((rcl[file_c] + rcr[file_c]) > 0) && (ploidy > 0)) {
-	  double cn = (double) ploidy * (double) rc[file_c] / (double) (rcl[file_c] + rcr[file_c]);
+	if (((rcLeft + rcRight) > 0) && (ploidy > 0)) {
+	  double cn = (double) ploidy * (double) rcMid / (double) (rcLeft + rcRight);
 	  if (cn < 0) cn = 0;
-	  if (cn > 100000) cn = 100000; // guard int32 overflow in iround
-	  cnest[file_c] = boost::math::iround(cn);
+	  if (cn > 100000) cn = 100000;
+	  cnest[file_c] = (float) cn;
 	}
+	// BCF integers are 32-bit, scale down if needed and keep RC / (RCL + RCR)
+	while ((rcLeft > 1073741823) || (rcMid > 1073741823) || (rcRight > 1073741823)) {
+	  rcLeft >>= 1;
+	  rcMid >>= 1;
+	  rcRight >>= 1;
+	}
+	rcl[file_c] = (int32_t) rcLeft;
+	rc[file_c] = (int32_t) rcMid;
+	rcr[file_c] = (int32_t) rcRight;
       
 	// Genotype filter
 	if (gqval[file_c] < 15) ftarr[file_c] = "LowQual";
@@ -890,7 +899,7 @@ vcfOutput(TConfig const& c, std::vector<TStructuralVariantRecord> const& svs, TJ
       bcf_update_format_int32(hdr, rec, "RCL", rcl, bcf_hdr_nsamples(hdr));
       bcf_update_format_int32(hdr, rec, "RC", rc, bcf_hdr_nsamples(hdr));
       bcf_update_format_int32(hdr, rec, "RCR", rcr, bcf_hdr_nsamples(hdr));
-      bcf_update_format_int32(hdr, rec, "RDCN", cnest, bcf_hdr_nsamples(hdr));
+      bcf_update_format_float(hdr, rec, "RDCN", cnest, bcf_hdr_nsamples(hdr));
       bcf_update_format_int32(hdr, rec, "DR", drcount, bcf_hdr_nsamples(hdr));
       bcf_update_format_int32(hdr, rec, "DV", dvcount, bcf_hdr_nsamples(hdr));
       bcf_update_format_int32(hdr, rec, "RR", rrcount, bcf_hdr_nsamples(hdr));

@@ -210,9 +210,9 @@ namespace torali
     generic.add_options()
       ("help,?", "show help message")
       ("svtype,t", boost::program_options::value<std::string>(&svtype)->default_value("ALL"), "SV type to compute [DEL, INS, DUP, INV, BND, ALL]")
-      ("genome,g", boost::program_options::value<boost::filesystem::path>(&c.genome), "genome fasta file")
-      ("exclude,x", boost::program_options::value<boost::filesystem::path>(&c.exclude), "file with regions to exclude")
-      ("outfile,o", boost::program_options::value<boost::filesystem::path>(&c.outfile), "BCF output file")
+      ("genome,g", pathOption(c.genome), "genome fasta file")
+      ("exclude,x", pathOption(c.exclude), "file with regions to exclude")
+      ("outfile,o", pathOption(c.outfile), "BCF output file")
       ("threads,h", boost::program_options::value<uint32_t>(&c.maxThreads)->default_value(4), "number of threads")
       ;
     
@@ -230,9 +230,9 @@ namespace torali
     
     boost::program_options::options_description geno("Genotyping options");
     geno.add_options()
-      ("vcffile,v", boost::program_options::value<boost::filesystem::path>(&c.vcffile), "input VCF/BCF file for genotyping")
+      ("vcffile,v", pathOption(c.vcffile), "input VCF/BCF file for genotyping")
       ("geno-qual,u", boost::program_options::value<uint16_t>(&c.minGenoQual)->default_value(5), "min. mapping quality for genotyping")
-      ("dump,d", boost::program_options::value<boost::filesystem::path>(&c.dumpfile), "gzipped output file for SV-reads (optional)")
+      ("dump,d", pathOption(c.dumpfile), "gzipped output file for SV-reads (optional)")
       ("max-geno-count,a", boost::program_options::value<uint32_t>(&c.maxGenoReadCount)->default_value(250), "max. number of reads aligned for SR genotyping")
       ("sex", boost::program_options::value<std::string>(&c.sexArg)->default_value("auto"), "sample sex [auto, male, female, none, file]")
       ;
@@ -240,7 +240,7 @@ namespace torali
     // Define hidden options
     boost::program_options::options_description hidden("Hidden options");
     hidden.add_options()
-      ("input-file", boost::program_options::value< std::vector<boost::filesystem::path> >(&c.files), "input file")
+      ("input-file", pathListOption(c.files), "input file")
       ("pruning,j", boost::program_options::value<uint32_t>(&c.graphPruning)->default_value(1000), "PE graph pruning cutoff")
       ("cons-window,w", boost::program_options::value<int32_t>(&c.minConsWindow)->default_value(100), "consensus window")
       ;

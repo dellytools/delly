@@ -250,7 +250,7 @@ namespace torali
       bool onX = (rec->rid == sm.xTid);
       if ((onX) && (_inRegions(sm.parX, rec->pos))) continue;
       if ((!onX) && (rec->rid != sm.yTid)) continue;
-      if ((onX) && (bcf_get_format_float(sr->readers[0].header, rec, "RDCN", &rd, &nrd) == nsmpl)) {
+      if ((onX) && (bcf_get_fmt(sr->readers[0].header, rec, "RDSD") != NULL) && (bcf_get_format_float(sr->readers[0].header, rec, "RDCN", &rd, &nrd) == nsmpl)) {
 	for(int32_t i = 0; i < nsmpl; ++i) {
 	  if ((bcf_float_is_missing(rd[i])) || (!std::isfinite(rd[i])) || (rd[i] < 0)) continue;
 	  if ((rd[i] >= 0.5) && (rd[i] < 1.5)) ++xCn1[i];

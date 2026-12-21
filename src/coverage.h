@@ -744,7 +744,7 @@ namespace torali {
 	  std::vector<uint64_t> const& pre = (useBases) ? preBases : preFragment;
 	  uint32_t const end = std::min(endIn, chrLen);
 	  uint64_t sum = 0;
-	  if (start >= end) return (int32_t) sum;
+	  if (start >= end) return (int64_t) sum;
 	  uint32_t const bs = (start + covBlock - 1) / covBlock;
 	  uint32_t const be = end / covBlock;
 	  if (bs >= be) {
@@ -754,7 +754,7 @@ namespace torali {
 	    sum += pre[be] - pre[bs];
 	    for(uint32_t k = be * covBlock; k < end; ++k) sum += cov[k];
 	  }
-	  return (int32_t) sum;
+	  return (int64_t) sum;
 	};
 
 	// Assign fragment and base counts to SVs
@@ -773,7 +773,7 @@ namespace torali {
 	    // Left region
 	    int32_t lstart = std::max(svs[i].svStart - halfSize, 0);
 	    int32_t lend = svs[i].svStart;
-	    int32_t covbase = 0;
+	    int64_t covbase = 0;
 	    covbase = rangeSum(smallSV, (uint32_t) lstart, (uint32_t) lend);
 	    covCount[file_c][svs[i].id].leftRC = covbase;
 

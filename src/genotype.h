@@ -836,7 +836,7 @@ namespace torali
 	    // Left region
 	    int32_t lstart = std::max(svs[i].svStart - halfSize, 0);
 	    int32_t lend = svs[i].svStart;
-	    int32_t covbase = 0;
+	    int64_t covbase = 0;
 	    for(uint32_t k = lstart; ((k < (uint32_t) lend) && (k < hdr[file_c]->target_len[refIndex])); ++k) covbase += covBases[k];
 	    covMap[file_c][svs[i].id].leftRC = covbase;
 	  
